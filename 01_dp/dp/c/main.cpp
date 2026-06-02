@@ -4,6 +4,20 @@
 using namespace atcoder;
 #endif
 using namespace std;
+template <class T> inline bool chmax(T &a, T b) {
+    if (a < b) {
+        a = b;
+        return true;
+    }
+    return false;
+}
+template <class T> inline bool chmin(T &a, T b) {
+    if (a > b) {
+        a = b;
+        return true;
+    }
+    return false;
+}
 
 template <typename T> using vec = vector<T>;
 using ll = long long;
@@ -35,7 +49,31 @@ const ll LINF = 1e18;
 #define Equals(a, b) (fabs((a) - (b)) < eps)
 #define debug(x) cerr << #x << " = " << x << el
 
+int N;
+ll a[100010][3];
+
+ll dp[100010][3];
+
 int main() {
     ios::sync_with_stdio(false);
     std::cin.tie(nullptr);
+
+    int N;
+    cin >> N;
+
+    rep(i, 0, N) rep(j, 0, 3) cin >> a[i][j];
+
+    rep(i, 0, N) {
+        rep(j, 0, 3) {
+            rep(k, 0, 3) {
+                if (j == k)
+                    continue;
+                chmax(dp[i + 1][k], dp[i][j] + a[i][k]);
+            }
+        }
+    }
+
+    ll res = 0;
+    rep(j, 0, 3) chmax(res, dp[N][j]);
+    cout << res << el;
 }
