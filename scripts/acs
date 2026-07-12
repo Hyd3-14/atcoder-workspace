@@ -1,0 +1,328 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+ROOT="$(cd -- "$SCRIPT_DIR/.." && pwd)"
+BUILD_DIR_NAME=".acs-build"
+
+usage() {
+  cat <<'EOF'
+Usage:
+  acs new contest <contest-id>
+  acs new problem <dir> [go|cpp|c ...]
+  acs add [go|cpp|c ...]
+  acs run [go|cpp|c]
+  acs test [go|cpp|c]
+  acs submit [go|cpp|c]
+  acs fmt [go|cpp|c]
+  acs check [go|cpp|c]
+  acs finish [go|cpp|c]
+  acs review [go|cpp|c] [destination]
+  acs url
+
+問題ディレクトリ以外から実行する場合は ACS_DIR=/path/to/problem を指定する。
+EOF
+}
+
+die() {
+  printf 'acs: %s\n' "$*" >&2
+  exit 1
+}
+
+require_command() {
+  command -v "$1" >/dev/null 2>&1 || die "必要なコマンドが見つかりません: $1"
+}
+
+normalize_language() {
+  case "${1:-}" in
+    go | Go) printf 'go\n' ;;
+    cpp | c++ | C++ | Cpp) printf 'cpp\n' ;;
+    c | C) printf 'c\n' ;;
+    *) return 1 ;;
+  esac
+}
+
+source_for() {
+  case "$1" in
+    go) printf 'main.go\n' ;;
+    cpp) printf 'main.cpp\n' ;;
+    c) printf 'main.c\n' ;;
+  esac
+}
+
+problem_dir() {
+  local dir="${ACS_DIR:-$PWD}"
+  test -d "$dir" || die "問題ディレクトリが見つかりません: $dir"
+  (cd -- "$dir" && pwd)
+}
+
+detect_language() {
+  local dir="$1"
+  local requested="${2:-}"
+  local lang source
+  local -a found=()
+
+  if test -n "$requested"; then
+    lang="$(normalize_language "$requested")" || die "未対応の言語です: $requested"
+    source="$(source_for "$lang")"
+    test -f "$dir/$source" || die "$source がありません: $dir"
+    printf '%s\n' "$lang"
+    return
+  fi
+
+  for lang in go cpp c; do
+    source="$(source_for "$lang")"
+    test -f "$dir/$source" && found+=("$lang")
+  done
+
+  case "${#found[@]}" in
+    0) die "main.go, main.cpp, main.c のいずれも見つかりません: $dir" ;;
+    1) printf '%s\n' "${found[0]}" ;;
+    *) die "複数言語があります。go, cpp, c のいずれかを指定してください: ${found[*]}" ;;
+  esac
+}
+
+build() {
+  local dir="$1"
+  local lang="$2"
+  local mode="${3:-debug}"
+  local build_dir="$dir/$BUILD_DIR_NAME"
+  local output="$build_dir/main-$lang"
+  mkdir -p "$build_dir"
+
+  case "$lang" in
+    go)
+      require_command go
+      (cd -- "$dir" && go build -o "$output" main.go) || return 1
+      ;;
+    cpp)
+      require_command g++
+      local -a cpp_flags=(-std=gnu++23 -Wall -Wextra -Wpedantic -Wshadow)
+      if test "$mode" = debug; then
+        cpp_flags+=(-O0 -g "-fsanitize=address,undefined" -fno-omit-frame-pointer)
+      else
+        cpp_flags+=(-O2)
+      fi
+      g++ "${cpp_flags[@]}" "$dir/main.cpp" -o "$output" || return 1
+      ;;
+    c)
+      require_command gcc
+      local -a c_flags=(-std=c2x -Wall -Wextra -Wpedantic -Wshadow -Wconversion)
+      if test "$mode" = debug; then
+        c_flags+=(-O0 -g "-fsanitize=address,undefined" -fno-omit-frame-pointer)
+      else
+        c_flags+=(-O2)
+      fi
+      gcc "${c_flags[@]}" "$dir/main.c" -lm -o "$output" || return 1
+      ;;
+  esac
+
+  printf '%s\n' "$output"
+}
+
+run_problem() {
+  local dir="$1"
+  local lang="$2"
+  local executable
+  executable="$(build "$dir" "$lang" debug)"
+  case "$lang" in
+    cpp | c) ASAN_OPTIONS="${ASAN_OPTIONS:-detect_leaks=0}" "$executable" ;;
+    go) "$executable" ;;
+  esac
+}
+
+test_problem() {
+  local dir="$1"
+  local lang="$2"
+  local executable
+  require_command oj
+  test -d "$dir/test" || die "test/ がありません。oj download -d test <URL> を先に実行してください"
+  executable="$(build "$dir" "$lang" release)"
+  (cd -- "$dir" && oj test -d test -c "$executable" -N)
+}
+
+format_problem() {
+  local dir="$1"
+  local lang="$2"
+  case "$lang" in
+    go)
+      require_command gofmt
+      gofmt -w "$dir/main.go"
+      ;;
+    cpp | c)
+      if command -v clang-format >/dev/null 2>&1; then
+        clang-format -i "$dir/$(source_for "$lang")"
+      else
+        printf 'acs: clang-format がないため %s の整形をスキップしました\n' "$lang" >&2
+      fi
+      ;;
+  esac
+}
+
+check_problem() {
+  local dir="$1"
+  local lang="$2"
+  case "$lang" in
+    go)
+      require_command gofmt
+      require_command go
+      test -z "$(gofmt -l "$dir/main.go")" || die "main.go が未整形です。acs fmt go を実行してください"
+      (cd -- "$dir" && go vet main.go)
+      ;;
+  esac
+  build "$dir" "$lang" release >/dev/null
+}
+
+task_url() {
+  local dir="$1"
+  local metadata="$dir/.task-url"
+  local contest_json task_name
+  contest_json="$(dirname -- "$dir")/contest.acc.json"
+  task_name="$(basename -- "$dir")"
+
+  if test -s "$metadata"; then
+    sed -n '1p' "$metadata"
+    return
+  fi
+
+  if test -f "$contest_json"; then
+    require_command python3
+    python3 - "$contest_json" "$task_name" <<'PY'
+import json
+import pathlib
+import sys
+
+config = json.loads(pathlib.Path(sys.argv[1]).read_text())
+task_dir = sys.argv[2]
+for task in config["tasks"]:
+    if task["directory"]["path"] == task_dir:
+        print(task["url"])
+        break
+else:
+    raise SystemExit(f"contest.acc.json に task directory {task_dir!r} がありません")
+PY
+    return
+  fi
+
+  die ".task-url または親ディレクトリの contest.acc.json が必要です"
+}
+
+add_languages() {
+  local dir="$1"
+  shift
+  local -a languages=("$@")
+  local requested lang source
+
+  test "${#languages[@]}" -gt 0 || languages=(go)
+  mkdir -p "$dir"
+  for requested in "${languages[@]}"; do
+    lang="$(normalize_language "$requested")" || die "未対応の言語です: $requested"
+    source="$(source_for "$lang")"
+    if test -e "$dir/$source"; then
+      printf 'acs: 既存ファイルを維持します: %s\n' "$dir/$source"
+    else
+      cp "$ROOT/templates/$lang/$source" "$dir/$source"
+    fi
+  done
+  test -e "$dir/problem.md" || cp "$ROOT/templates/problem.md" "$dir/problem.md"
+  test -e "$dir/solution.md" || cp "$ROOT/templates/solution.md" "$dir/solution.md"
+}
+
+new_command() {
+  local kind="${1:-}"
+  shift || true
+  case "$kind" in
+    contest)
+      local contest_id="${1:-}"
+      test -n "$contest_id" || die "contest id を指定してください"
+      require_command acc
+      mkdir -p "$ROOT/contests"
+      (cd -- "$ROOT/contests" && acc new "$contest_id")
+      ;;
+    problem)
+      local destination="${1:-}"
+      test -n "$destination" || die "作成先を指定してください"
+      shift
+      case "$destination" in
+        /*) ;;
+        *) destination="$ROOT/$destination" ;;
+      esac
+      test ! -e "$destination" || die "作成先が既に存在します: $destination"
+      add_languages "$destination" "$@"
+      printf '作成しました: %s\n' "$destination"
+      ;;
+    *) die "acs new は contest または problem を指定してください" ;;
+  esac
+}
+
+review_command() {
+  local dir="$1"
+  local lang="$2"
+  local destination="${3:-$ROOT/practice/review/$(date +%F)/$(basename -- "$dir")-$lang}"
+  case "$destination" in
+    /*) ;;
+    *) destination="$ROOT/$destination" ;;
+  esac
+  test ! -e "$destination" || die "復習用ディレクトリが既に存在します: $destination"
+  mkdir -p "$destination"
+  add_languages "$destination" "$lang"
+  test -f "$dir/problem.md" && cp "$dir/problem.md" "$destination/problem.md"
+  test -d "$dir/test" && cp -R "$dir/test" "$destination/test"
+  printf '復習用コピーを作成しました: %s\n' "$destination"
+}
+
+main() {
+  local command="${1:-help}"
+  shift || true
+  local dir requested lang url source
+
+  case "$command" in
+    help | -h | --help) usage ;;
+    new) new_command "$@" ;;
+    add)
+      dir="$(problem_dir)"
+      add_languages "$dir" "$@"
+      ;;
+    url)
+      dir="$(problem_dir)"
+      task_url "$dir"
+      ;;
+    run | test | submit | fmt | check | finish | review)
+      dir="$(problem_dir)"
+      requested="${1:-}"
+      if test -n "$requested" && ! normalize_language "$requested" >/dev/null 2>&1; then
+        test "$command" = review || die "未対応の言語です: $requested"
+        requested=""
+      else
+        test -z "$requested" || shift
+      fi
+      lang="$(detect_language "$dir" "$requested")"
+      case "$command" in
+        run) run_problem "$dir" "$lang" ;;
+        test) test_problem "$dir" "$lang" ;;
+        submit)
+          test_problem "$dir" "$lang"
+          url="$(task_url "$dir")"
+          source="$(source_for "$lang")"
+          printf 'サンプル通過: %s を %s へ提出します\n' "$source" "$url"
+          if ! (cd -- "$dir" && oj submit "$url" "$source"); then
+            printf 'acs: 自動提出に失敗しました。提出先URL: %s\n' "$url" >&2
+            return 1
+          fi
+          ;;
+        fmt) format_problem "$dir" "$lang" ;;
+        check) check_problem "$dir" "$lang" ;;
+        finish)
+          format_problem "$dir" "$lang"
+          check_problem "$dir" "$lang"
+          test_problem "$dir" "$lang"
+          printf '完了条件を満たしました。solution.md と problem.md の学習記録を更新してください。\n'
+          ;;
+        review) review_command "$dir" "$lang" "${1:-}" ;;
+      esac
+      ;;
+    *) die "不明なサブコマンドです: $command" ;;
+  esac
+}
+
+main "$@"
