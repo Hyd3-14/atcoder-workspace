@@ -6,7 +6,9 @@
 
 # acc/oj が生成するテストケースディレクトリ
 test/
-test/
+
+# acs のローカルビルド
+.acs-build/
 
 # 入力ファイルなど
 *.in
@@ -23,3 +25,8 @@ test/
 # Pythonキャッシュ
 __pycache__/
 *.pyc
+
+# 自作の院試演習サンプルは再現可能な仕様として管理する
+!exam/**/test/
+!exam/**/test/*.in
+!exam/**/test/*.out

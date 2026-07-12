@@ -1,0 +1,40 @@
+[tools]
+go = "1.25.1"
+node = "24"
+python = "3.14"
+shellcheck = "0.11.0"
+"npm:atcoder-cli" = "2.2.0"
+
+[env]
+_.path = ["{{config_root}}/scripts"]
+
+[task_config]
+dir = "{{cwd}}"
+
+[tasks.run]
+description = "現在の問題を実行する"
+run = "acs run"
+
+[tasks.test]
+description = "現在の問題のサンプルテストを実行する"
+run = "acs test"
+
+[tasks.submit]
+description = "サンプル通過後に現在の問題を提出する"
+run = "acs submit"
+
+[tasks.fmt]
+description = "現在の問題を整形する"
+run = "acs fmt"
+
+[tasks.check]
+description = "現在の問題を静的検査する"
+run = "acs check"
+
+[tasks.finish]
+description = "整形・検査・サンプルテストをまとめて実行する"
+run = "acs finish"
+
+[tasks.review]
+description = "現在の問題から再挑戦用コピーを作る"
+run = "acs review"
