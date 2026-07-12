@@ -87,7 +87,7 @@ mise run finish -- c
 - Go: リポジトリルートの単一 `go.mod` を使い、提出ファイルは `main.go` だけで完結させます。AtCoder の現行 Go 1.25.1 に合わせています。
 - C++: `gnu++23`、警告付き。`run` は Sanitizer 付き、`test` / `check` は `-O2` です。
 - C: ローカル GCC との互換性から `c2x`、警告と `-Wconversion` 付き。`run` は AddressSanitizer / UndefinedBehaviorSanitizer、`test` / `check` は `-O2` です。
-- C/C++整形: `clang-format` があれば実行し、なければ明示してスキップします。
+- C/C++整形: miseで管理する `clang-format` 21.1.8を使い、ルートの `.clang-format` に定義したLLVMベース（4-space、100桁、ポインタ左寄せ）で整形します。
 
 新規 C/C++テンプレート先頭の `//go:build ignore` は、同じ問題ディレクトリに Go 実装を置いたとき、`go test ./...` が C/C++ を cgo source と誤認しないためのものです。GCC/G++では通常のコメントとして扱われます。
 
@@ -122,7 +122,9 @@ Goで頻用する標準入力、slice、sortなどは [Go競プロチートシ�
 - Format current file
 - Submit current problem
 
-Zed が提供する `$ZED_DIRNAME` を問題ディレクトリ、`$ZED_LANGUAGE` を言語指定として使います。個人の絶対パスやキーバインドは含めていません。Goの保存時整形はZedの標準 `gopls` / `gofmt` 設定と併用できます。
+Zed が提供する `$ZED_DIRNAME` を問題ディレクトリ、`$ZED_LANGUAGE` を言語指定として使います。個人の絶対パスやキーバインドは含めていません。
+
+`.zed/settings.json` ではGo、C、C++の保存時formatを有効にしています。Goは`gopls`、C/C++は`clangd`のformatterを使います。`clangd`のC/C++ formatterは`clang-format`と同じ実装で、ルートの`.clang-format`を読み込みます。手動formatは `Ctrl+Shift+I` または `acs fmt <language>` でも実行できます。
 
 ## 既存コマンドからの移行
 
