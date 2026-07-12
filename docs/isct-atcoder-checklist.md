@@ -23,8 +23,8 @@
 取り込み済み
 → サンプルテスト通過
 → 自力AC
-→ 解法方針をREADMEに記述
-→ 計算量をREADMEに記述
+→ 解法方針をsolution.mdに記述
+→ 計算量をsolution.mdに記述
 → 1週間後に再演習
 ```
 
@@ -33,7 +33,7 @@
 | 記号       | 意味                                   |
 | ---------- | -------------------------------------- |
 | Import     | `oj download` によりサンプルを取得済み |
-| Sample     | `acs` または `oj t` でサンプル通過     |
+| Sample     | `acs test` または `oj t` でサンプル通過 |
 | AC         | AtCoder上でAC                          |
 | Explain    | 解法方針を自分の言葉で説明できる       |
 | Complexity | 時間計算量・空間計算量を説明できる     |
@@ -366,13 +366,15 @@ DPなら状態、グラフなら頂点・辺、データ構造問題なら使う
 
 ```bash
 cd 01_dp/dp/a
-oj t -c "./main.out" -N
+acs test cpp
 ```
 
 ## acs実行
 
 ```bash
-acs
+acs run cpp
+acs test cpp
+acs finish cpp
 ```
 
 ## メタ情報確認

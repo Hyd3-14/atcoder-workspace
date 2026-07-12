@@ -1,0 +1,30 @@
+[
+  {
+    "label": "AtCoder: Run current problem ($ZED_LANGUAGE)",
+    "command": "$ZED_WORKTREE_ROOT/scripts/acs",
+    "args": ["run", "$ZED_LANGUAGE"],
+    "cwd": "$ZED_DIRNAME",
+    "use_new_terminal": false
+  },
+  {
+    "label": "AtCoder: Test current problem ($ZED_LANGUAGE)",
+    "command": "$ZED_WORKTREE_ROOT/scripts/acs",
+    "args": ["test", "$ZED_LANGUAGE"],
+    "cwd": "$ZED_DIRNAME",
+    "use_new_terminal": false
+  },
+  {
+    "label": "AtCoder: Format current file ($ZED_LANGUAGE)",
+    "command": "$ZED_WORKTREE_ROOT/scripts/acs",
+    "args": ["fmt", "$ZED_LANGUAGE"],
+    "cwd": "$ZED_DIRNAME",
+    "use_new_terminal": false
+  },
+  {
+    "label": "AtCoder: Submit current problem ($ZED_LANGUAGE)",
+    "command": "$ZED_WORKTREE_ROOT/scripts/acs",
+    "args": ["submit", "$ZED_LANGUAGE"],
+    "cwd": "$ZED_DIRNAME",
+    "use_new_terminal": false
+  }
+]
