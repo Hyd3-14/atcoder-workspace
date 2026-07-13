@@ -1,3 +1,5 @@
+//go:build ignore
+
 #include <bits/stdc++.h>
 #if __has_include(<atcoder/all>)
 #include <atcoder/all>

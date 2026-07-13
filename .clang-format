@@ -1,0 +1,13 @@
+# yaml-language-server: $schema=https://json.schemastore.org/clang-format-21.x.json
+---
+BasedOnStyle: LLVM
+IndentWidth: 4
+ContinuationIndentWidth: 4
+ColumnLimit: 100
+UseTab: Never
+DerivePointerAlignment: false
+PointerAlignment: Left
+SpacesInLineCommentPrefix:
+  Minimum: 0
+  Maximum: -1
+...
